@@ -14,6 +14,7 @@ docker compose logs --tail 50 api relay worker migrate
 | `port is already allocated` | Another program uses port 8000, 15672 or 3000. Set `API_PORT`, `RABBITMQ_UI_PORT` or `GRAFANA_PORT` in `.env` |
 | Compose rejects `env_file` or `required` | Compose is older than 2.24. Update Docker |
 | `password authentication failed` after changing a password | Passwords are set only when the data is first created. Change it back, or delete all data with `docker compose down --volumes` |
+| pgAdmin says `Connection refused` | PostgreSQL's port is closed by default. Open it as shown under [Operating it](../README.md#operating-it), then check that `docker compose ps` shows port 5433 |
 | A task stays `pending` | See below |
 | A task failed with "internal error" | Its process crashed 3 times, usually because it needed more than the worker's 1 GB of memory. The log has the reason |
 | The API answers 503 | It cannot reach PostgreSQL. Look at `docker compose logs postgres` |

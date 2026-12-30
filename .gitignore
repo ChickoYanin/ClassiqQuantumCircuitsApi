@@ -6,5 +6,6 @@ __pycache__/
 build/
 dist/
 .env
+docker-compose.override.yml
 .DS_Store
 .idea/

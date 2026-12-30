@@ -171,6 +171,28 @@ Then open <http://localhost:3000/explore> and search for a task:
 
 **Queue.** RabbitMQ's management page is at <http://localhost:15672> (user `quantum`, password `quantum`).
 
+**Database.** To start only PostgreSQL, create its tables and open a SQL prompt (`\dt` lists the tables, `\q` leaves):
+
+```bash
+docker compose up --detach --wait postgres
+docker compose run --rm migrate
+docker compose exec postgres psql -U quantum -d quantum_tasks
+```
+
+To connect with pgAdmin or a similar program, first open a port. It is closed by default, because the system itself does
+not need it. Create the file `docker-compose.override.yml` next to `docker-compose.yml`:
+
+```yaml
+services:
+  postgres:
+    ports:
+      - 127.0.0.1:5433:5432
+```
+
+Run the first command above again; Docker Compose finds the file by itself. Then connect to host `localhost`, port `5433`,
+database `quantum_tasks`, with user `quantum` and password `quantum`. As a connection string:
+`postgresql://quantum:quantum@localhost:5433/quantum_tasks`
+
 **Scripts for developers:**
 
 ```bash
