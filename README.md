@@ -22,13 +22,32 @@ More detail: [architecture](docs/architecture.md), [API reference](docs/api.md),
 
 ## Quick start
 
-You need Docker with Compose 2.24 or newer, and about 4 GB of memory for Docker. From this folder:
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 2.24 or newer, about 4 GB of memory for
+Docker (so a computer with about 8 GB), and 10 GB of free disk space. Python packages such as FastAPI and Qiskit are
+installed inside the containers, not on your computer.
+
+**The easy way** needs Python 3.9 or newer, but no packages. From this folder (on Windows, use `python`):
+
+```bash
+python3 start.py
+```
+
+It checks your computer and says what to do if something is missing. Then it starts everything, including Grafana, runs a
+sample circuit and prints the links. The first time takes several minutes.
+
+| Option | What it does |
+|---|---|
+| `--check` | Only checks your computer |
+| `--no-grafana` | Starts without the log search, which saves up to about 1 GB of memory |
+| `--stop` | Takes down the containers and keeps your tasks |
+
+**With Docker alone**, and without Grafana:
 
 ```bash
 docker compose up --build
 ```
 
-The first build downloads Qiskit and takes a few minutes. The API is ready when this prints `{"status":"ok"}`:
+The API is ready when this prints `{"status":"ok"}`:
 
 ```bash
 curl http://localhost:8000/health/ready
@@ -239,6 +258,7 @@ pytest tests/stack
 The main folders. The [code structure](docs/code-structure.md) lists every file and what it does.
 
 ```
+start.py             checks the computer and starts everything
 src/quantum_tasks/
   api/               receives circuits and returns results
   relay/             announces tasks, and rescues those that got stuck

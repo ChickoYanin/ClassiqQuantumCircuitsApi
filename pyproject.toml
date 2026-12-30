@@ -51,6 +51,8 @@ addopts = "--import-mode=importlib"
 [tool.ruff]
 line-length = 100
 src = ["src", "."]
+# Runs on the reader's own Python, unlike everything else.
+per-file-target-version = { "start.py" = "py39" }
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

@@ -52,6 +52,7 @@ services:
       - ./pyproject.toml:/app/pyproject.toml:ro
       - ./migrations:/app/migrations:ro
       - ./src:/app/src:ro
+      - ./start.py:/app/start.py:ro
       - ./tests:/app/tests:ro
       - ./utils:/app/utils:ro
     depends_on:

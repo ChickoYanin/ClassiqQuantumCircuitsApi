@@ -1,6 +1,8 @@
 # Troubleshooting
 
-Start with the state of the services, and with the logs of the ones that matter:
+`python3 start.py --check` looks for common problems on your computer: Docker, memory, disk space and ports.
+
+Then look at the state of the services, and at the logs of the ones that matter:
 
 ```bash
 docker compose ps --all

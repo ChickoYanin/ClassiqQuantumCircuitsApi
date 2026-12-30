@@ -8,6 +8,7 @@ Where to find what. The [architecture document](architecture.md) explains how th
 ```
 Assignment/
 ├── README.md                               start here
+├── start.py                                checks the computer, starts everything, runs a sample circuit
 ├── docker-compose.yml                      the whole system: all services, their limits and restarts
 ├── docker-compose.test.yml                 PostgreSQL, RabbitMQ and a container that runs the tests
 ├── .env.example                            every setting with its default
