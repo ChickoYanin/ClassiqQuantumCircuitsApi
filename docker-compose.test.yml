@@ -1,0 +1,61 @@
+# Lint, unit tests and integration tests, with a database and queue of their own:
+#
+#   docker compose -f docker-compose.test.yml run --build --rm tests
+#   docker compose -f docker-compose.test.yml down
+#
+# The tests of the whole system are separate, see tests/stack/.
+
+name: quantum-tasks-tests
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: quantum
+      POSTGRES_PASSWORD: quantum
+      POSTGRES_DB: quantum_tasks_test
+    # In memory: faster, and nothing is left behind.
+    tmpfs: /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "quantum", "-d", "quantum_tasks_test"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: quantum
+      RABBITMQ_DEFAULT_PASS: quantum
+      RABBITMQ_DEFAULT_VHOST: main_test
+    tmpfs: /var/lib/rabbitmq
+    healthcheck:
+      # Not as root, see docker-compose.yml.
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 3s
+      timeout: 10s
+      retries: 30
+
+  tests:
+    build:
+      context: .
+      dockerfile: docker/tests.Dockerfile
+    command:
+      - sh
+      - -c
+      - ruff check --no-cache . && ruff format --no-cache --check . && pytest -p no:cacheprovider
+    environment:
+      TEST_DATABASE_URL: postgresql+psycopg://quantum:quantum@postgres:5432/quantum_tasks_test
+      TEST_RABBITMQ_URL: amqp://quantum:quantum@rabbitmq:5672/main_test
+    volumes:
+      - ./alembic.ini:/app/alembic.ini:ro
+      - ./pyproject.toml:/app/pyproject.toml:ro
+      - ./migrations:/app/migrations:ro
+      - ./src:/app/src:ro
+      - ./tests:/app/tests:ro
+      - ./utils:/app/utils:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy

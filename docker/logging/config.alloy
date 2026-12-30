@@ -1,0 +1,67 @@
+// Reads the logs of this project's containers from Docker and sends them to Loki.
+
+logging {
+	level = "warn"
+}
+
+discovery.docker "project" {
+	host = "unix:///var/run/docker.sock"
+
+	filter {
+		name   = "label"
+		values = ["com.docker.compose.project=" + sys.env("PROJECT")]
+	}
+}
+
+discovery.relabel "project" {
+	targets = discovery.docker.project.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+
+	// The logging services themselves are of no interest.
+	rule {
+		source_labels = ["service"]
+		regex         = "loki|alloy|grafana"
+		action        = "drop"
+	}
+}
+
+loki.source.docker "project" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.project.output
+	forward_to = [loki.process.json.receiver]
+}
+
+loki.process "json" {
+	// Our own services write JSON. PostgreSQL and RabbitMQ do not, and pass unchanged.
+	stage.match {
+		selector = "{service=~\"api|relay|worker\"}"
+
+		stage.json {
+			expressions = {level = "", time = ""}
+		}
+
+		// Only these few values become labels. Fields such as task_id have too many
+		// different values for that, and are searched with "| json" instead.
+		stage.labels {
+			values = {level = ""}
+		}
+
+		stage.timestamp {
+			source            = "time"
+			format            = "RFC3339Nano"
+			action_on_failure = "skip"
+		}
+	}
+
+	forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}

@@ -1,0 +1,204 @@
+# Start everything:             docker compose up --build
+# With log search in Grafana:   docker compose --profile logging up --build
+#
+# Works without any configuration. To change something, copy .env.example to .env.
+
+name: quantum-tasks
+
+x-service: &service
+  restart: unless-stopped
+  # Keeps Docker's own log files from filling the disk.
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-python-service: &python-service
+  <<: *service
+  # A minimal first process, which passes on signals and cleans up after others.
+  init: true
+  env_file:
+    - path: .env
+      required: false
+
+x-api-image: &api-image
+  image: quantum-tasks-api
+  build:
+    context: .
+    dockerfile: docker/api.Dockerfile
+
+x-database-url: &database-url
+  DATABASE_URL: postgresql+psycopg://quantum:${POSTGRES_PASSWORD:-quantum}@postgres:5432/quantum_tasks
+
+x-rabbitmq-url: &rabbitmq-url
+  RABBITMQ_URL: amqp://quantum:${RABBITMQ_PASSWORD:-quantum}@rabbitmq:5672/
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:18
+    environment:
+      POSTGRES_USER: quantum
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-quantum}
+      POSTGRES_DB: quantum_tasks
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because during its first setup PostgreSQL only listens locally.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "quantum", "-d", "quantum_tasks"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  rabbitmq:
+    <<: *service
+    image: rabbitmq:4-management
+    # RabbitMQ stores its data under its host name, so that must not change.
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: quantum
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-quantum}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      # Management page
+      - 127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672
+    healthcheck:
+      # Not as root: that would create a file that RabbitMQ cannot read, and stop it from starting.
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  migrate:
+    <<: [*python-service, *api-image]
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      <<: *database-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: [*python-service, *api-image]
+    environment:
+      <<: *database-url
+    ports:
+      - 127.0.0.1:${API_PORT:-8000}:8000
+    # Keeps the API from taking the memory of the other services.
+    mem_limit: 512m
+    memswap_limit: 512m
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health/ready", timeout=8)
+      interval: 5s
+      timeout: 10s
+      retries: 5
+
+  relay:
+    <<: *python-service
+    image: quantum-tasks-relay
+    build:
+      context: .
+      dockerfile: docker/relay.Dockerfile
+    environment:
+      <<: [*database-url, *rabbitmq-url]
+    depends_on: &queue-ready
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  worker:
+    <<: *python-service
+    image: quantum-tasks-worker
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    environment:
+      <<: [*database-url, *rabbitmq-url]
+    depends_on: *queue-ready
+    deploy:
+      replicas: 2
+    # A circuit that needs more is stopped, without affecting anything else. Both limits
+    # are needed: with only the first, it would slow everything down by using swap space.
+    mem_limit: 1g
+    memswap_limit: 1g
+    # Longer than SHUTDOWN_GRACE_SECONDS, so that a worker can finish or give back its task.
+    stop_grace_period: 30s
+
+  # Developer scripts, only started by "docker compose run". See utils/.
+  utils:
+    <<: [*python-service, *api-image]
+    profiles: [tools]
+    command: ["python", "-m", "utils.list_tasks"]
+    restart: "no"
+    environment:
+      <<: *database-url
+    volumes:
+      # Not part of the image, because the service itself does not need them.
+      - ./utils:/app/utils:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Log search, only with "--profile logging". Nothing above depends on it.
+
+  loki:
+    <<: *service
+    profiles: [logging]
+    image: grafana/loki:3.6.24
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./docker/logging/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+
+  alloy:
+    <<: *service
+    profiles: [logging]
+    image: grafana/alloy:v1.23.0
+    command: ["run", "--storage.path=/var/lib/alloy/data", "--disable-reporting", "/etc/alloy/config.alloy"]
+    environment:
+      PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - ./docker/logging/config.alloy:/etc/alloy/config.alloy:ro
+      # Remembers what was already read.
+      - alloy-data:/var/lib/alloy/data
+      # Gives access to every container's logs, and in fact to all of Docker.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+
+  grafana:
+    <<: *service
+    profiles: [logging]
+    image: grafana/grafana:13.4.1
+    environment:
+      # No login, which is acceptable only because the port is not reachable from outside.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Editor
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports:
+      - 127.0.0.1:${GRAFANA_PORT:-3000}:3000
+    volumes:
+      - ./docker/logging/grafana-datasource.yaml:/etc/grafana/provisioning/datasources/loki.yaml:ro
+    depends_on:
+      - loki
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  loki-data:
+  alloy-data:

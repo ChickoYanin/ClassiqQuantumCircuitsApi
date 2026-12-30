@@ -1,0 +1,22 @@
+# Changes to docker-compose.yml for the stack tests. Setting the values here also
+# keeps a developer's .env from influencing the tests.
+
+services:
+  relay:
+    environment:
+      MAX_ATTEMPTS: 3
+      # Notice a killed worker sooner.
+      SWEEP_INTERVAL_SECONDS: 1
+      # One test shortens this. For the others it stays long, so that the sweep cannot
+      # hide a message that RabbitMQ lost.
+      REQUEUE_PENDING_AFTER_SECONDS: ${TEST_REQUEUE_PENDING_AFTER_SECONDS:-600}
+
+  worker:
+    environment:
+      SHOTS: 1024
+      MAX_QUBITS: 24
+      MAX_ATTEMPTS: 3
+      EXECUTION_TIMEOUT_SECONDS: 300
+      LEASE_SECONDS: 10
+      HEARTBEAT_SECONDS: 2
+      RETRY_DELAY_SECONDS: 1
