@@ -1,4 +1,4 @@
-"""The answer of the health checks."""
+"""The answer of the health check."""
 
 from typing import Literal
 

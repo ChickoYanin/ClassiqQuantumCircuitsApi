@@ -46,12 +46,10 @@ The result counts how often each outcome was measured in 1024 runs. As usual in 
 - It ran for more than 5 minutes.
 - It crashed 3 times, for example because it needed too much memory.
 
-## Health checks
+## Health check
 
-| Path | Answers `{"status": "ok"}` if |
-|---|---|
-| `GET /health/live` | the API is running |
-| `GET /health/ready` | the API can also reach the database |
+`GET /health/ready` answers `{"status": "ok"}` if the API is running and can reach the database, and 503 if it cannot
+reach the database.
 
 ## Example: sending a circuit from Qiskit
 

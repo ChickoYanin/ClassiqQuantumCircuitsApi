@@ -1,4 +1,4 @@
-"""The task and health endpoints."""
+"""The task endpoints, the health check and the start page."""
 
 import logging
 from typing import Annotated
@@ -79,12 +79,6 @@ def get_task(task_id: str, repository: Repository) -> TaskCompleted | TaskPendin
             return TaskFailed(message=task.error)
         case _:
             return TaskPending()
-
-
-@router.get("/health/live", tags=["Health"])
-async def live() -> Health:
-    """The process is up. Async, so it answers even if all threads are busy."""
-    return Health()
 
 
 @router.get("/health/ready", tags=["Health"], responses=_errors(503))

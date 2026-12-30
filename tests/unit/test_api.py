@@ -87,14 +87,6 @@ def test_database_outage_gives_503(client, method, path):
     assert response.json() == UNAVAILABLE
 
 
-# def test_live_does_not_depend_on_the_database(client):
-#     """Otherwise a database outage would make Docker consider the API broken too."""
-#     response = client.get("/health/live")
-#
-#     assert response.status_code == 200
-#     assert response.json() == {"status": "ok"}
-
-
 def test_unexpected_error_hides_the_details(app, client):
     """Details go to the logs, not to the caller."""
 

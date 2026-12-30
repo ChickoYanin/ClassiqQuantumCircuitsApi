@@ -20,7 +20,7 @@ Assignment/
 │       ├── api/                            SERVICE: receives circuits and returns results
 │       │   ├── __main__.py                 starts it: python -m quantum_tasks.api
 │       │   ├── app.py                      builds the FastAPI application
-│       │   ├── routes.py                   the endpoints: tasks, health checks, start page
+│       │   ├── routes.py                   the endpoints: tasks, health check, start page
 │       │   ├── errors.py                   gives every error the same format
 │       │   ├── size_limit.py               refuses request bodies that are too large
 │       │   └── schemas/                    request and response bodies, one per file
@@ -30,7 +30,7 @@ Assignment/
 │       │       ├── task_completed.py       GET /tasks/<id>: the result
 │       │       ├── task_failed.py          GET /tasks/<id>: why it could not be run
 │       │       ├── error_response.py       any error
-│       │       └── health.py               health checks
+│       │       └── health.py               health check
 │       ├── relay/                          SERVICE: announces tasks on RabbitMQ
 │       │   ├── __main__.py                 starts it: python -m quantum_tasks.relay
 │       │   └── service.py                  empties the outbox, and rescues stuck tasks
