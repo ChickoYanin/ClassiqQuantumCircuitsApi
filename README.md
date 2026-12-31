@@ -1,19 +1,19 @@
-# Quantum circuit task API
+# Quantum Circuit API
 
 An API that runs quantum circuits in the background. You submit a circuit in QASM3 format and get a task ID,
 then use that ID to fetch the measured counts.
 
-Its central promise: **once you have a task ID, the task ends as `completed` or `failed`, even if any container
+Central promise: **Once you have a task ID, the task ends as `completed` or `failed`, even if any container
 crashes along the way.**
 
 ![The path of a task: client, API, PostgreSQL, relay, RabbitMQ, workers, and the result back to the client](docs/flow.svg)
 
 - [Quick start](#quick-start)
-- [Stopping it](#stopping-it)
 - [Using the API](#using-the-api)
 - [Packages to install](#packages-to-install)
 - [Design decisions](#design-decisions)
-- [Operating it](#operating-it)
+- [Operating](#operating)
+- [Monitoring](#monitoring)
 - [Tests](#tests)
 - [Limitations and next steps](#limitations-and-next-steps)
 
@@ -56,7 +56,7 @@ curl http://localhost:8000/health/ready
 Then open <http://localhost:8000> in a browser. It shows the Swagger page, where you can try the API with an example
 circuit already filled in.
 
-## Stopping it
+### Stopping it
 
 If the logs are filling your terminal, press `Ctrl+C` first. Then take down the containers:
 
@@ -109,7 +109,7 @@ shows how to send a circuit from Qiskit.
 
 **With Docker, nothing else.** The images install every Python package.
 
-**Without Docker** you need Python 3.13 or newer, a running PostgreSQL and RabbitMQ, and these packages:
+**Without Docker,** you need Python 3.13 or newer, a running PostgreSQL and RabbitMQ, and these packages:
 
 ```bash
 pip install -e ".[api,relay,worker,dev]"
@@ -162,7 +162,7 @@ The [architecture document](docs/architecture.md) explains these in full, with e
 RabbitMQ to show an architecture whose queue can grow separately from its database. The price is the outbox and
 the relay.
 
-## Operating it
+## Operating
 
 **Settings.** Everything has a default. To change something, copy `.env.example` to `.env` and edit it.
 
@@ -172,12 +172,27 @@ the relay.
 docker compose up --detach --scale worker=4
 ```
 
-**Logs.** Every line is JSON, and every step of a task carries its `task_id`. Circuits and passwords are never logged. This
+**Scripts for developers:**
+
+```bash
+docker compose run --rm utils python -m utils.list_tasks
+docker compose run --rm utils python -m utils.clear_tasks --status failed
+docker compose run --rm utils python -m utils.update_task <task_id> --requeue
+docker compose run --rm utils python -m utils.update_task <task_id> --fail "Not needed any more."
+```
+
+## Monitoring
+
+### Logs
+
+Every line is JSON, and every step of a task carries its `task_id`. Circuits and passwords are never logged. This
 shows the story of one task, sorted by time:
 
 ```bash
 docker compose logs api relay worker | grep '"task_id": "<task_id>"' | sort -t '"' -k 4,4
 ```
+
+### Grafana
 
 **Searching logs in Grafana** is optional. It needs up to about 1 GB more memory:
 
@@ -188,9 +203,13 @@ docker compose --profile logging up --build
 Then open <http://localhost:3000/explore> and search for a task:
 `{service=~"api|relay|worker"} | json | task_id="<task_id>"`
 
-**Queue.** RabbitMQ's management page is at <http://localhost:15672> (user `quantum`, password `quantum`).
+### Queue
 
-**Database.** To start only PostgreSQL, create its tables and open a SQL prompt (`\dt` lists the tables, `\q` leaves):
+RabbitMQ's management page is at <http://localhost:15672> (user `quantum`, password `quantum`).
+
+### Database
+
+To start only PostgreSQL, create its tables and open a SQL prompt (`\dt` lists the tables, `\q` leaves):
 
 ```bash
 docker compose up --detach --wait postgres
@@ -211,15 +230,6 @@ services:
 Run the first command above again; Docker Compose finds the file by itself. Then connect to host `localhost`, port `5433`,
 database `quantum_tasks`, with user `quantum` and password `quantum`. As a connection string:
 `postgresql://quantum:quantum@localhost:5433/quantum_tasks`
-
-**Scripts for developers:**
-
-```bash
-docker compose run --rm utils python -m utils.list_tasks
-docker compose run --rm utils python -m utils.clear_tasks --status failed
-docker compose run --rm utils python -m utils.update_task <task_id> --requeue
-docker compose run --rm utils python -m utils.update_task <task_id> --fail "Not needed any more."
-```
 
 ## Tests
 
